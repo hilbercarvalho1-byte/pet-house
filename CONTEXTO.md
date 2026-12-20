@@ -1,6 +1,6 @@
 # Contexto do Projeto — Sistema de Gerenciamento de Banho e Tosa
 
-> **Status:** Infraestrutura inicial do MySQL criada via Docker Compose e modelagem inicial do banco de dados documentada (próxima etapa: executar criação das tabelas / estruturar migrations e backend).
+> **Status:** Infraestrutura Docker do MySQL configurada (e container já inicializado em ambiente local), modelagem relacional documentada e script inicial `001_create_initial_tables.sql` criado (aguardando execução das tabelas no container e sequência com backend/frontend).
 
 ## 1. Visão Geral
 
@@ -67,6 +67,10 @@ Configuração inicial criada para provisionamento isolado do banco de dados:
 Estrutura de versionamento de schema criada para permitir evolução incremental do banco de dados:
 
 - **`database/migrations/001_create_initial_tables.sql`:** script SQL inicial contendo os comandos `CREATE TABLE IF NOT EXISTS` das 10 tabelas da modelagem (`clientes`, `pets`, `funcionarios`, `servicos`, `produtos`, `agendamentos`, `agendamento_itens`, `agendamento_produtos`, `horarios_funcionamento` e `bloqueios_agenda`).
+- **Comportamento na inicialização do Docker (`docker compose up -d`):**
+  - Atualmente o `docker-compose.yml` monta apenas `mysql_data:/var/lib/mysql`, **sem** mapear `database/migrations/` para `/docker-entrypoint-initdb.d`. Portanto, subir o container com `docker compose up -d` **não cria as tabelas automaticamente**.
+  - Além disso, o mecanismo `/docker-entrypoint-initdb.d` da imagem oficial do MySQL só executa scripts na **primeira inicialização** de um volume vazio. Como o container já foi subido anteriormente, o volume `mysql_data` já existe.
+  - Por isso, no ambiente atual, o script deve ser executado manualmente via redirecionamento de arquivo (`docker exec -i ... < database/migrations/001_create_initial_tables.sql`).
 - **Convenção para futuras alterações:** novas mudanças estruturais (ex.: adição de colunas, índices ou novas tabelas) devem ser criadas em novos arquivos numerados sequencialmente (`002_...sql`, `003_...sql`) dentro de `database/migrations/`, preservando o histórico sem editar scripts já aplicados.
 
 ---
@@ -445,3 +449,24 @@ docker exec -i pet-house-mysql mysql -u pet_house -ppet_house_pass pet_house < d
 docker exec -it pet-house-mysql mysql -u pet_house -ppet_house_pass pet_house
 ```
 *(Caso tenha alterado `MYSQL_USER`, `MYSQL_PASSWORD` ou `MYSQL_DATABASE` no `.env`, ajuste os parâmetros acima de acordo.)*
+
+3. **Para conferir as tabelas criadas:**
+```bash
+docker exec -it pet-house-mysql mysql -u pet_house -ppet_house_pass pet_house -e "SHOW TABLES;"
+```
+
+---
+
+## 8. Ponto de Retomada (Estado Atual e Próximos Passos)
+
+### Arquivos criados até este momento
+- `docker-compose.yml` — definição do serviço `mysql` (`mysql:8.4`), volume `mysql_data` e rede `pet-house-network`.
+- `.env.example` — modelo de variáveis de ambiente do MySQL.
+- `.gitignore` — configurado para ignorar `.env`.
+- `database/migrations/001_create_initial_tables.sql` — DDL inicial completo com as 10 tabelas do sistema.
+- `CONTEXTO.md` — requisitos, decisões técnicas, modelagem e histórico do que já foi implementado.
+
+### Próximos passos quando retomar
+1. Executar `database/migrations/001_create_initial_tables.sql` no container `pet-house-mysql` e validar com `SHOW TABLES;`.
+2. Avaliar se deseja mapear `./database/migrations:/docker-entrypoint-initdb.d:ro` no `docker-compose.yml` (para futuras instalações do zero) e/ou criar um script `002_...sql` com dados iniciais de `horarios_funcionamento`.
+3. Estruturar o backend em **Node.js** (com *migrations*, API REST e regras de negócio como cálculo de horários vagos) e o frontend em **React.js**, integrando ambos no `docker-compose.yml`.
